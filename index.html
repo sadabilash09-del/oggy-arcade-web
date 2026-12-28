@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="OGGY Arcade is a browser-based multiplayer 3D racing game. Race the coastal circuit with friends on PC and mobile.">
+<meta name="theme-color" content="#10191d">
+<title>OGGY Arcade — Apex Circuit</title>
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="header">
+  <a class="brand" href="./" aria-label="OGGY Arcade home"><span class="brandmark">O</span><span>OGGY <small>ARCADE</small></span></a>
+  <div class="header-right"><span class="online"><i></i><span id="connection">Circuit online</span></span><button id="audio" class="icon-btn" aria-label="Toggle sound">◖)) <span>Sound on</span></button></div>
+</header>
+<main>
+<section class="stage" id="stage">
+ <canvas id="world" aria-label="Three-dimensional racing circuit"></canvas>
+ <div class="shade" id="shade"></div>
+ <div class="lobby" id="lobby">
+  <div class="kicker"><span class="line"></span> OGGY RACING SERIES</div>
+  <h1>APEX<br><em>CIRCUIT</em></h1>
+  <p class="lead">Race the coastal loop in real time. Join a room with friends and chase the fastest lap.</p>
+  <form id="join">
+   <div class="fields"><label>Driver name<input id="name" maxlength="16" placeholder="Your name" value="Driver" required></label><label>Room code<input id="room" maxlength="8" value="PUBLIC" autocapitalize="characters" required></label></div>
+   <button class="drive" id="drive" type="submit">Enter circuit <span>↗</span></button>
+   <p id="error" role="alert"></p>
+  </form>
+  <div class="hint">Same room code = same race <span>•</span> Up to 8 drivers<br>First driver hosts. Direct connections may reveal network addresses to other drivers.</div>
+ </div>
+ <div class="race-hud" id="raceHud" hidden>
+   <div class="race-top"><div class="hud-chip"><small>ROOM</small><b id="roomLabel">PUBLIC</b></div><div class="hud-chip"><small>LAP</small><b id="lap">01</b></div></div>
+   <div class="speed-box"><small>SPEED</small><strong id="speed">0</strong><span>KM/H</span></div>
+   <div class="race-actions"><button id="copy">Copy room code</button><button id="leave">Leave race</button></div>
+   <div class="key-help">W / ↑ gas · S / ↓ brake / reverse · A D / ← → steer</div>
+ </div>
+ <div class="touch" id="touch" hidden>
+   <div><button data-key="left" aria-label="Steer left">◀</button><button data-key="right" aria-label="Steer right">▶</button></div>
+   <div><button data-key="brake">Brake</button><button class="gas" data-key="gas">Gas</button></div>
+ </div>
+ <div class="scene-tag" id="sceneTag"><span class="record-dot"></span> LIVE CIRCUIT <b>COASTAL GP</b></div>
+</section>
+<section class="details">
+ <div class="section-head"><div><div class="kicker">TRACK DIRECTORY / 01</div><h2>Coastal Grand Prix</h2></div><span class="badge">3D MULTIPLAYER</span></div>
+ <div class="info-grid">
+  <article><span class="num">01</span><h3>Real-time racing</h3><p>Share your room code. The first driver hosts the race, with four AI drivers for practice.</p></article>
+  <article><span class="num">02</span><h3>Built for every screen</h3><p>Drive with keyboard controls on PC or the on-screen pedals and steering on mobile.</p></article>
+  <article><span class="num">03</span><h3>Engine audio</h3><p>Procedural engine sound responds to your speed. Toggle audio at any time.</p></article>
+ </div>
+ <div class="leader"><div class="kicker">RACE TIMING</div><h2>Leaderboard</h2><div id="board">Enter a circuit to see the live standings.</div></div>
+</section>
+</main>
+<footer>OGGY ARCADE <span> / </span> APEX CIRCUIT</footer>
+<script src="./vendor/peerjs.min.js"></script>
+<script type="module" src="./game.mjs"></script>
+</body>
+</html>
