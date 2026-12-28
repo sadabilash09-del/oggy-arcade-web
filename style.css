@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+.whatsapp,.contact-link{color:#b9f6cf;text-decoration:none}.whatsapp{background:#174b35;border:1px solid #49a675;border-radius:9px;padding:9px 12px;font-size:13px;font-weight:700}.whatsapp:hover,.contact-link:hover{text-decoration:underline}.contact-link{display:inline-block;margin-left:12px;letter-spacing:normal;font-size:13px}
 :root{color-scheme:dark;--ink:#10191d;--panel:#182429;--muted:#adbdc2;--accent:#ff7845;--light:#f3f4ee}
 body{margin:0;background:var(--ink);color:var(--light);font-family:Inter,Segoe UI,Arial,sans-serif}
 button,input{font:inherit}button,a{cursor:pointer}button{color:inherit}button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #ffb27f;outline-offset:3px}
