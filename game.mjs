@@ -437,6 +437,22 @@ new ResizeObserver(resize).observe(stage);resize();
 let audioOn=true, ac=null, engine=null, engineGain=null, filter=null, wind=null, windGain=null,sub=null,subGain=null,harmonic=null,harmonicGain=null;
 let engineGear=0,load=0,exhaustBuffer=null,lastShift=0;
 let previewStarted=0,previewUntil=0,rpmSmooth=950,spool=null,spoolGain=null,lastThrottle=0,lastPop=0;
+let sampleSource=null,sampleGain=null,sampleFilter=null,sampleReady=false,clipPreview=null;
+function loadEngineSample(){
+  fetch(new URL('./shelby-loop.wav',import.meta.url))
+    .then(r=>{if(!r.ok)throw Error('Engine sample unavailable');return r.arrayBuffer()})
+    .then(data=>ac.decodeAudioData(data)).then(buffer=>{
+      sampleSource=ac.createBufferSource();sampleSource.buffer=buffer;sampleSource.loop=true;
+      sampleFilter=ac.createBiquadFilter();sampleFilter.type='lowpass';sampleFilter.frequency.value=1800;
+      sampleGain=ac.createGain();sampleGain.gain.value=0;
+      sampleSource.connect(sampleFilter);sampleFilter.connect(sampleGain);sampleGain.connect(ac.destination);
+      sampleSource.start();sampleReady=true;
+    }).catch(()=>{});
+}
+function stopClipPreview(){
+  if(clipPreview){clipPreview.pause();clipPreview=null}
+  $('revPreview').textContent='◖ Listen to engine';
+}
 function initAudio(){
   if(!audioOn)return;
   try{
@@ -462,6 +478,7 @@ function initAudio(){
       let low=ac.createBiquadFilter();low.type='lowpass';low.frequency.value=580;
       windGain=ac.createGain();windGain.gain.value=0;
       wind.connect(low);low.connect(windGain);windGain.connect(ac.destination);wind.start();exhaustBuffer=buffer;
+      loadEngineSample();
     }ac.resume();
   }catch(e){}
 }
@@ -512,21 +529,32 @@ function engineSound(speed,model=selected){
   sub.frequency.setTargetAtTime(rpm/60,t,.06);
   harmonic.frequency.setTargetAtTime(firing*2,t,.06);
   filter.frequency.setTargetAtTime(650+rpm*.39+load*700,t,.1);
-  engineGain.gain.setTargetAtTime(active?.018+load*.045+speed*.0004:0,t,.1);
-  subGain.gain.setTargetAtTime(active?.016+load*.017:0,t,.1);
-  harmonicGain.gain.setTargetAtTime(active?.003+load*.009:0,t,.1);
+  let synthMix=sampleReady?.18:1;
+  engineGain.gain.setTargetAtTime(active?(.018+load*.045+speed*.0004)*synthMix:0,t,.1);
+  subGain.gain.setTargetAtTime(active?(.016+load*.017)*synthMix:0,t,.1);
+  harmonicGain.gain.setTargetAtTime(active?(.003+load*.009)*synthMix:0,t,.1);
+  if(sampleReady){
+    sampleSource.playbackRate.setTargetAtTime(.62+rpm/8000*.95,t,.09);
+    sampleFilter.frequency.setTargetAtTime(850+rpm*.35+load*1100,t,.12);
+    sampleGain.gain.setTargetAtTime(active?.28+load*.22:0,t,.12);
+  }
   spool.frequency.setTargetAtTime(400+rpm*.25,t,.12);
   spoolGain.gain.setTargetAtTime(active&&model==='inferno'?load*rpm*.0000018:0,t,.16);
   windGain.gain.setTargetAtTime(active?speed*.0018:0,t,.15);
 }
 $('revPreview').onclick=()=>{
+  if(clipPreview){stopClipPreview();return}
   audioOn=true;$('audio').innerHTML='◖)) <span>Sound on</span>';
   $('audio').setAttribute('aria-label','Mute sound');
-  initAudio();previewStarted=performance.now();previewUntil=previewStarted+4200;
+  initAudio();
+  clipPreview=new Audio(new URL('./shelby-rev.ogg',import.meta.url).href);
+  clipPreview.volume=.65;clipPreview.onended=stopClipPreview;
+  clipPreview.play().then(()=>{$('revPreview').textContent='◖ Stop engine preview'})
+    .catch(()=>{stopClipPreview();previewStarted=performance.now();previewUntil=previewStarted+4200});
 };
 $('audio').onclick=()=>{
   audioOn=!audioOn;$('audio').innerHTML=audioOn?'◖)) <span>Sound on</span>':'◖ <span>Sound off</span>';
-  $('audio').setAttribute('aria-label',audioOn?'Mute sound':'Enable sound');if(audioOn)initAudio();
+  $('audio').setAttribute('aria-label',audioOn?'Mute sound':'Enable sound');if(audioOn)initAudio();else stopClipPreview();
 };
 
 let session=null,events=null,players=[],keys=new Set(),touchKeys=new Set(),lastInput='',inputBusy=false,connected=false;
@@ -565,7 +593,7 @@ function board(){
   }
 }
 $('join').onsubmit=async e=>{
-  e.preventDefault();$('drive').disabled=true;$('error').textContent='';initAudio();
+  e.preventDefault();stopClipPreview();$('drive').disabled=true;$('error').textContent='';initAudio();
   try{
     let s=await joinPeer($('name').value,$('room').value, data=>{players=data.players;board()},()=>{if(session){$('connection').textContent='Host disconnected';$('leave').click();$('error').textContent='Host disconnected. Enter the room again to reconnect.'}},selected);session=s;
     $('roomLabel').textContent=s.room;$('lobby').hidden=true;$('shade').hidden=true;$('sceneTag').hidden=true;
