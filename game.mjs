@@ -1,6 +1,7 @@
 import {joinPeer,sendPeerInput,leavePeer} from './peer-transport.mjs';
+import {vehicle,vehicleId} from './garage.mjs';
 import * as THREE from './vendor/three.module.js';
-import {center,basis,position,TAU,HALF,wrap,railAt,surfaceHeight} from './track.mjs';
+import {center,basis,position,TAU,HALF,wrap,railAt,surfaceHeight,groundHeight} from './track.mjs';
 
 const $=id=>document.getElementById(id);
 $('room').value=Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
@@ -110,15 +111,7 @@ function noise2(x,z){
   return (hash2(a,b)*(1-u)+hash2(a+1,b)*u)*(1-v)+(hash2(a,b+1)*(1-u)+hash2(a+1,b+1)*u)*v;
 }
 function landHeight(x,z){
-  let near=Infinity,roadY=0;
-  for(let p of roadSamples){
-    let d=(p.x-x)**2+(p.z-z)**2;
-    if(d<near){near=d;roadY=p.y}
-  }
-  let natural=1.0+noise2(x*.012,z*.012)*4+noise2(x*.035,z*.035)*1.3;
-  let blend=Math.max(0,Math.min(1,(Math.sqrt(near)-8)/43));
-  blend=blend*blend*(3-2*blend);
-  return (roadY-.55)*(1-blend)+natural*blend;
+  return groundHeight(x,z);
 }
 let landGeo=new THREE.PlaneGeometry(900,900,220,220);
 landGeo.rotateX(-Math.PI/2);
@@ -144,7 +137,14 @@ function ribbon(a,b,y,mat,repeat=1){
   geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
   let o=mesh(geo,mat);o.receiveShadow=true;return o;
 }
-const road=material(0xffffff,{map:asphalt,roughness:.91,side:THREE.DoubleSide});
+const roadSheen=tex(256,(g,n)=>{
+  g.fillStyle='#aaa';g.fillRect(0,0,n,n);
+  for(let i=0;i<2800;i++){
+    let v=Math.floor(95+rand()*125);g.fillStyle='rgb('+v+','+v+','+v+')';
+    g.fillRect(rand()*n,rand()*n,2+rand()*18,1+rand()*8);
+  }
+});roadSheen.colorSpace=THREE.NoColorSpace;roadSheen.repeat.set(3,1);
+const road=material(0xffffff,{map:asphalt,roughness:.72,roughnessMap:roadSheen,metalness:.13,side:THREE.DoubleSide});
 ribbon(-HALF,HALF,0,road,300);
 const white=material(0xf0e6cf,{side:THREE.DoubleSide});
 const red=material(0xe65c36),concrete=material(0x8d9289),metal=material(0xa3adb1,{metalness:.55,roughness:.35});
@@ -202,6 +202,54 @@ for(let i=0;i<1050;i++){
 instances(new THREE.CylinderGeometry(1,1,1,6),material(0x69503c),trunks);
 instances(new THREE.ConeGeometry(1,1,7),material(0xffffff,{flatShading:true}),crowns);
 instances(new THREE.ConeGeometry(1,1,7),material(0xffffff,{flatShading:true}),tops);
+// Flowering trees along the circuit, with branching trunks and clustered blooms.
+let sakuraWood=[],blossoms=[],petalTips=[];
+for(let i=0;i<95;i++){
+  let t=i/95*TAU,side=i%2?1:-1,p=position(t,side*(15+rand()*18));
+  let y=landHeight(p.x,p.z),h=4.8+rand()*3.5;
+  sakuraWood.push({p:[p.x,y+h*.26,p.z],s:[.28,h*.52,.28]});
+  for(let j=0;j<5;j++){
+    let a=j*TAU/5+rand()*.3,dx=Math.cos(a)*h*.24,dz=Math.sin(a)*h*.24;
+    sakuraWood.push({p:[p.x+dx*.45,y+h*.59,p.z+dz*.45],s:[.13,h*.43,.13],r:[dz/h*.9,0,-dx/h*.9]});
+    blossoms.push({p:[p.x+dx,y+h*(.75+rand()*.17),p.z+dz],s:[h*.25,h*.23,h*.25],c:['#e7a5bd','#f4c4d3','#d995b2'][Math.floor(rand()*3)]});
+    for(let k=0;k<3;k++){
+      petalTips.push({p:[p.x+dx+(rand()-.5)*2,y+h*(.73+rand()*.27),p.z+dz+(rand()-.5)*2],s:[.52,.46,.52],c:rand()<.5?'#f5ccda':'#e7a4bd'});
+    }
+  }
+}
+instances(new THREE.CylinderGeometry(1,1,1,7),material(0x67443c),sakuraWood);
+instances(new THREE.IcosahedronGeometry(1,1),material(0xffffff,{roughness:1}),blossoms);
+instances(new THREE.IcosahedronGeometry(1,0),material(0xffffff,{roughness:1}),petalTips);
+const ripple=tex(256,(g,n)=>{
+  g.fillStyle='#888';g.fillRect(0,0,n,n);
+  for(let i=0;i<3200;i++){
+    let v=90+Math.floor(rand()*75);g.fillStyle='rgb('+v+','+v+','+v+')';
+    g.fillRect(rand()*n,rand()*n,4+rand()*22,1);
+  }
+});ripple.colorSpace=THREE.NoColorSpace;ripple.repeat.set(5,5);
+let lake=mesh(new THREE.CircleGeometry(1,96),material(0x5f9da9,{metalness:.42,roughness:.18,bumpMap:ripple,bumpScale:.18}));
+lake.rotation.x=-Math.PI/2;lake.scale.set(34*.98,24*.98,1);lake.position.set(-25,4.2,0);
+// Trackside gates and scattered petals bring the flowering landscape closer to the road.
+let petals=[];
+for(let i=0;i<1800;i++){
+  let t=rand()*TAU,lane=(rand()<.5?-1:1)*(4.7+rand()*12),p=position(t,lane);
+  let y=Math.abs(lane)<6?p.y+.04:landHeight(p.x,p.z)+.035;
+  petals.push({p:[p.x,y,p.z],s:[.055+rand()*.045,.012,.035+rand()*.04],r:[0,rand()*TAU,0],c:rand()<.5?'#edb3c8':'#f4cfda'});
+}
+instances(new THREE.CircleGeometry(1,5).rotateX(-Math.PI/2),material(0xffffff,{side:THREE.DoubleSide}),petals);
+const vermilion=material(0xc64731),gateTop=material(0x303638);
+for(let t of [.48,2.55,4.95]){
+  let p=position(t,23),b=basis(t),y=landHeight(p.x,p.z);
+  let gate=new THREE.Group();scene.add(gate);gate.position.set(p.x,y,p.z);
+  gate.rotation.y=Math.atan2(b.fx,b.fz);
+  for(let s of [-1,1]){
+    place(box(.45,5,.45,vermilion,gate),s*2.1,2.5,0);
+    place(box(.62,.7,.62,gateTop,gate),s*2.1,.35,0);
+  }
+  place(box(5.7,.3,.42,vermilion,gate),0,4.15,0);
+  place(box(6.3,.38,.55,vermilion,gate),0,4.88,0);
+  place(box(6.7,.18,.66,gateTop,gate),0,5.14,0);
+}
 let mountainGeo=new THREE.PlaneGeometry(1800,1800,150,150);
 mountainGeo.rotateX(-Math.PI/2);
 let mp=mountainGeo.attributes.position,mc=[];
@@ -289,7 +337,8 @@ function mergeCarParts(group){
     let o=mesh(geo,mat,group);o.castShadow=true;
   }
 }
-function car(color){
+function car(color,model='aurora'){
+  const shape=vehicle(model).shape,gt=shape==='gt',track=shape==='track';
   let g=new THREE.Group();scene.add(g);
   let paint=new THREE.MeshPhysicalMaterial({color,metalness:.65,roughness:.21,clearcoat:1,clearcoatRoughness:.08,side:THREE.DoubleSide});
   let windows=new THREE.MeshPhysicalMaterial({color:0x182b36,metalness:.68,roughness:.12,clearcoat:1,side:THREE.DoubleSide});
@@ -302,9 +351,15 @@ function car(color){
     [1.18,1.01,.23,.86],[1.70,.93,.25,.73],[2.13,.74,.29,.55],[2.27,.49,.32,.44]
   ],paint,g);
   // Tapered canopy, steep windscreen and a floating carbon roof.
-  hull([[-1.32,.67,.81,.91],[-.84,.59,.84,1.22],[-.37,.55,.85,1.30],
-    [.10,.53,.83,1.28],[.78,.67,.76,.89]],windows,g);
-  hull([[-.80,.54,1.19,1.24],[-.35,.53,1.26,1.32],[.08,.51,1.24,1.29]],carbon,g);
+  if(gt){
+    hull([[-1.62,.73,.81,.92],[-1.08,.64,.84,1.20],[-.55,.58,.85,1.39],
+      [-.05,.57,.83,1.38],[.79,.71,.76,.89]],windows,g);
+    hull([[-.91,.57,1.23,1.29],[-.53,.56,1.35,1.41],[-.06,.55,1.33,1.39]],paint,g);
+  }else{
+    hull([[-1.32,.67,.81,.91],[-.84,.59,.84,1.22],[-.37,.55,.85,1.30],
+      [.10,.53,.83,1.28],[.78,.67,.76,.89]],windows,g);
+    hull([[-.80,.54,1.19,1.24],[-.35,.53,1.26,1.32],[.08,.51,1.24,1.29]],carbon,g);
+  }
   for(let side of [-1,1]){
     const s=side;
     // Side air ducts and the lower sill follow the bodywork.
@@ -330,12 +385,24 @@ function car(color){
     }
     // Swept LED headlights and continuous rear light blades.
     panel([[s*.42,.49,2.20],[s*.76,.61,1.93],[s*.80,.62,1.77],[s*.53,.51,2.09]],head,g);
-    place(box(.67,.055,.065,tail,g),s*.57,.70,-2.245);
-    place(box(.06,.22,.13,carbon,g),s*.62,.83,-1.95);
+    if(!gt)place(box(.67,.055,.065,tail,g),s*.57,.70,-2.245);
+    if(!gt)place(box(.06,.22,.13,carbon,g),s*.62,.83,-1.95);
     let exhaust=mesh(new THREE.CylinderGeometry(.078,.078,.18,16),alloy,g);
     exhaust.rotation.x=Math.PI/2;place(exhaust,s*.32,.38,-2.24);
   }
-  place(box(1.97,.055,.30,carbon,g),0,.98,-2.03);
+  if(gt){
+    // A full-width light strip and integrated ducktail.
+    place(box(1.76,.045,.065,tail,g),0,.72,-2.25);
+    place(box(1.78,.07,.22,paint,g),0,.83,-2.04);
+    for(let s of [-1,1]){
+      let exhaust=mesh(new THREE.CylinderGeometry(.088,.088,.19,18),alloy,g);
+      exhaust.rotation.x=Math.PI/2;place(exhaust,s*.68,.37,-2.23);
+      place(box(.23,.035,.035,tail,g),s*.74,.45,-2.28);
+    }
+  }else{
+    place(box(1.97,.055,.30,carbon,g),0,track?1.17:.98,-2.03);
+    if(track)for(let s of [-1,1])place(box(.06,.44,.13,carbon,g),s*.62,.99,-1.95);
+  }
   place(box(1.45,.19,.05,carbon,g),0,.49,-2.245);
   for(let i=-4;i<=4;i++)place(box(.035,.14,.18,carbon,g),i*.16,.31,-2.20);
   place(box(1.52,.055,.28,carbon,g),0,.30,2.08);
@@ -346,7 +413,13 @@ function car(color){
   }
   mergeCarParts(g);return g;
 }
-let preview=car('#ff6335'), cars=new Map(), displayed=new Map();
+let selected=vehicleId($('car').value),preview=car(vehicle(selected).color,selected), cars=new Map(), displayed=new Map();
+$('car').onchange=()=>{
+  selected=vehicleId($('car').value);
+  scene.remove(preview);
+  preview.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});
+  preview=car(vehicle(selected).color,selected);
+};
 function pose(obj,t,lane){
   const p=position(t,lane),b=basis(t);
   obj.position.set(p.x,p.y+.03,p.z);obj.rotation.y=Math.atan2(b.fx,b.fz);
@@ -388,7 +461,8 @@ function initAudio(){
     }ac.resume();
   }catch(e){}
 }
-function engineSound(speed){
+let lastVoice='';
+function engineSound(speed,model=selected){
   if(!ac)return;
   let t=ac.currentTime,active=audioOn&&session!==null;
   let cuts=[0,7,13,20,27,35],gear=0;
@@ -407,7 +481,13 @@ function engineSound(speed){
     }
   }
   engineGear=gear;
-  let firing=rpm/60*5;
+  const cylinders=model==='vega'?12:model==='inferno'?8:6;
+  if(lastVoice!==model){
+    let real=new Float32Array(33),imag=new Float32Array(33);
+    for(let i=1;i<33;i++)imag[i]=(1/i**(model==='inferno'?.62:.85))*(i%3===0?.72:1);
+    engine.setPeriodicWave(ac.createPeriodicWave(real,imag));lastVoice=model;
+  }
+  let firing=rpm/60*(cylinders/2);
   engine.frequency.setTargetAtTime(firing,t,.06);
   sub.frequency.setTargetAtTime(rpm/60,t,.06);
   harmonic.frequency.setTargetAtTime(firing*2,t,.06);
@@ -460,7 +540,7 @@ function board(){
 $('join').onsubmit=async e=>{
   e.preventDefault();$('drive').disabled=true;$('error').textContent='';initAudio();
   try{
-    let s=await joinPeer($('name').value,$('room').value, data=>{players=data.players;board()},()=>{if(session){$('connection').textContent='Host disconnected';$('leave').click();$('error').textContent='Host disconnected. Enter the room again to reconnect.'}});session=s;
+    let s=await joinPeer($('name').value,$('room').value, data=>{players=data.players;board()},()=>{if(session){$('connection').textContent='Host disconnected';$('leave').click();$('error').textContent='Host disconnected. Enter the room again to reconnect.'}},selected);session=s;
     $('roomLabel').textContent=s.room;$('lobby').hidden=true;$('shade').hidden=true;$('sceneTag').hidden=true;
     $('raceHud').hidden=false;$('touch').hidden=false;$('connection').textContent='Race connected';
     preview.visible=false;displayed.clear();lastInput='';input();
@@ -492,12 +572,12 @@ function frame(ms){
     for(let [id,c] of cars)if(!ids.has(id)){scene.remove(c);cars.delete(id);displayed.delete(id)}
     for(let p of players){
       let c=cars.get(p.id);
-      if(!c){c=car(p.color);cars.set(p.id,c);displayed.set(p.id,{x:p.x,z:p.z,heading:p.heading})}
+      if(!c){c=car(p.color,p.model);cars.set(p.id,c);displayed.set(p.id,{x:p.x,z:p.z,heading:p.heading})}
       let d=displayed.get(p.id),f=1-Math.exp(-dt*14);
       d.x+=(p.x-d.x)*f;d.z+=(p.z-d.z)*f;
       d.heading=wrap(d.heading+angleDelta(d.heading,p.heading)*f);
       poseWorld(c,d.x,d.z,d.heading);
-      if(p.id===session.id)focus={...d,speed:p.speed,lap:p.lap};
+      if(p.id===session.id)focus={...d,speed:p.speed,lap:p.lap,model:p.model};
     }
     if(focus){
       let fx=Math.sin(focus.heading),fz=Math.cos(focus.heading);
@@ -508,7 +588,7 @@ function frame(ms){
       camPos.lerp(desired,1-Math.exp(-dt*5));camLook.lerp(look,1-Math.exp(-dt*7));
       camera.position.copy(camPos);camera.lookAt(camLook);
       $('speed').textContent=Math.round(Math.abs(focus.speed)*3.6);$('lap').textContent=String(focus.lap+1).padStart(2,'0');
-      engineSound(Math.abs(focus.speed));
+      engineSound(Math.abs(focus.speed),focus.model);
       sun.target.position.copy(p);sun.position.copy(p).add(V(-80,150,65));
     }
   }else{
@@ -516,7 +596,7 @@ function frame(ms){
     let t=.035,b=basis(t),p=vecAt(t,0);pose(preview,t,0);
     // Cinematic stationary hero view with a subtle camera glide.
     let drift=Math.sin(ms*.00016)*1.5;
-    camera.position.copy(p).add(V(b.fx*7+b.rx*(7+drift*.4),2.3,b.fz*7+b.rz*(7+drift*.4)));
+    camera.position.copy(p).add(V(-b.fx*7+b.rx*(7+drift*.4),2.3,-b.fz*7+b.rz*(7+drift*.4)));
     let aim=p.clone().add(V(b.fx*1.2-b.rx*2.4,.85,b.fz*1.2-b.rz*2.4));
     let right=aim.clone().sub(camera.position).cross(V(0,1,0)).normalize();
     camera.lookAt(aim.addScaledVector(right,-3.2));

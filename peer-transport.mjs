@@ -27,7 +27,7 @@ function makePeer(id){
     p.on('error',e=>{clearTimeout(timer);reject(e)});
   });
 }
-export async function joinPeer(name,code,onState,onDisconnect){
+export async function joinPeer(name,code,onState,onDisconnect,model){
   stop();leaving=false;onLost=onDisconnect;
   const key=codeOf(code),address='oggy-arcade-v1-'+key;
   try{
@@ -37,14 +37,14 @@ export async function joinPeer(name,code,onState,onDisconnect){
       peer?.destroy();await makePeer();host=false;
     }
     if(host){
-      room=roomFor(key);me=racer(clean(name),0);room.players.set(me.id,me);
+      room=roomFor(key);me=racer(clean(name),0,false,model);room.players.set(me.id,me);
       peer.on('connection',c=>{
         connections.add(c);let player=null;
         c.on('data',d=>{
           if(!d||typeof d!=='object')return;
           if(d.type==='hello'&&!player){
             if(room.players.size>=8){c.send({type:'error',message:'Room is full'});c.close();return}
-            player=racer(clean(d.name),room.players.size);room.players.set(player.id,player);
+            player=racer(clean(d.name),room.players.size,false,d.model);room.players.set(player.id,player);
             c.playerId=player.id;c.send({type:'welcome',id:player.id});
           }else if(d.type==='input'&&player)setInput(player,d.input);
         });
@@ -66,7 +66,7 @@ export async function joinPeer(name,code,onState,onDisconnect){
       let joined=false;
       link=peer.connect(address,{reliable:true,serialization:'json'});
       const timer=setTimeout(()=>{stop();reject(Error('Room connection timed out. Try another room or network.'))},20000);
-      link.on('open',()=>link.send({type:'hello',name:clean(name)}));
+      link.on('open',()=>link.send({type:'hello',name:clean(name),model}));
       link.on('data',m=>{
         if(m.type==='welcome'){joined=true;clearTimeout(timer);resolve({id:m.id,room:key,token:'remote'})}
         else if(m.type==='state')onState(m.data);

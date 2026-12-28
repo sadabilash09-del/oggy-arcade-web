@@ -40,7 +40,16 @@ export function groundHeight(x,z,near=nearest(x,z)){
   let natural=1+noise(x*.012,z*.012)*4+noise(x*.035,z*.035)*1.3;
   let blend=Math.max(0,Math.min(1,(near.distance-8)/43));
   blend=blend*blend*(3-2*blend);
-  return (near.y-.55)*(1-blend)+natural*blend;
+  let y=(near.y-.55)*(1-blend)+natural*blend;
+  // A shallow landscaped lake, well inside the circuit.
+  let r=Math.hypot((x+25)/34,z/24);
+  if(r<1.35&&near.distance>18){
+    let lake=r<.84?3.1:5.4;
+    if(r>=.84&&r<1)lake=3.1+(r-.84)/.16*2.3;
+    let f=Math.max(0,Math.min(1,(r-1)/.35));f=f*f*(3-2*f);
+    y=lake*(1-f)+y*f;
+  }
+  return y;
 }
 export function surfaceHeight(x,z,near=nearest(x,z)){
   let blend=Math.max(0,Math.min(1,(near.distance-6.7)/2));

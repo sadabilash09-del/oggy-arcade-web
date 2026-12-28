@@ -1,11 +1,13 @@
 import {TAU,HALF,basis,wrap,position,nearest,railAt} from './track.mjs';
+import {vehicle,vehicleId} from './garage.mjs';
 const rooms=new Map();
 function uid(){return crypto.randomUUID().replaceAll('-','').slice(0,16)}
 const colors=['#ff653b','#32c9ff','#f8cb49','#aa7cff','#43dfad','#f775a7','#dce6ef','#7fa4ff'];
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-export function racer(name,i,bot=false){
+export function racer(name,i,bot=false,model='aurora'){
+  model=vehicleId(model);
   let lane=(i%3-1)*2.5,p=position(0,lane),b=basis(0);
-  return {id:uid(),name,color:colors[i%colors.length],bot,
+  return {id:uid(),name,model,color:bot?colors[i%colors.length]:vehicle(model).color,bot,
     t:0,lane,x:p.x,z:p.z,heading:Math.atan2(b.fx,b.fz),speed:0,turn:0,lap:0,checkpoint:0,progress:0,
     input:{gas:false,brake:false,steer:0},updated:Date.now()};
 }
@@ -13,7 +15,7 @@ export function roomFor(code){
   if(!rooms.has(code)){
     const r={code,players:new Map(),bots:[],clients:new Set(),created:Date.now()};
     for(let i=0;i<4;i++){
-      const b=racer(['Cinder','Vega','Atlas','Nova'][i],i+2,true);
+      const b=racer(['Cinder','Vega','Atlas','Nova'][i],i+2,true,['inferno','vega','aurora','vega'][i]);
       b.t=wrap(TAU-.045*(i+1));b.progress=-.045*(i+1)/TAU;b.lap=-1;b.speed=17+i;
       r.bots.push(b);
     }
@@ -23,7 +25,7 @@ export function roomFor(code){
 }
 export function snapshot(r){
   return {players:[...r.players.values(),...r.bots].map(p=>({
-    id:p.id,name:p.name,color:p.color,bot:p.bot,t:p.t,lane:p.lane,
+    id:p.id,name:p.name,color:p.color,model:p.model,bot:p.bot,t:p.t,lane:p.lane,
     x:p.x,z:p.z,heading:p.heading,speed:Math.round(p.speed*10)/10,turn:p.turn,lap:Math.max(0,p.lap),progress:p.progress
   }))};
 }
