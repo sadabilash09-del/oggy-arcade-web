@@ -1,5 +1,6 @@
 *{box-sizing:border-box}
 .garage-label{margin-top:10px}.garage-label select{font:inherit;font-size:15px;letter-spacing:normal;text-transform:none;width:100%;padding:10px 12px;border:1px solid #ffffff44;border-radius:8px;background:#122127;color:white}
+.rev-preview{margin-top:8px;border:1px solid #ffffff40;border-radius:8px;background:#18272d;color:#e6e9e4;padding:7px 12px;font-size:13px}
 .whatsapp,.contact-link{color:#b9f6cf;text-decoration:none}.whatsapp{background:#174b35;border:1px solid #49a675;border-radius:9px;padding:9px 12px;font-size:13px;font-weight:700}.whatsapp:hover,.contact-link:hover{text-decoration:underline}.contact-link{display:inline-block;margin-left:12px;letter-spacing:normal;font-size:13px}
 :root{color-scheme:dark;--ink:#10191d;--panel:#182429;--muted:#adbdc2;--accent:#ff7845;--light:#f3f4ee}
 body{margin:0;background:var(--ink);color:var(--light);font-family:Inter,Segoe UI,Arial,sans-serif}

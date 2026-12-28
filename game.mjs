@@ -436,6 +436,7 @@ new ResizeObserver(resize).observe(stage);resize();
 // Speed-sensitive synthesized engine and wind.
 let audioOn=true, ac=null, engine=null, engineGain=null, filter=null, wind=null, windGain=null,sub=null,subGain=null,harmonic=null,harmonicGain=null;
 let engineGear=0,load=0,exhaustBuffer=null,lastShift=0;
+let previewStarted=0,previewUntil=0,rpmSmooth=950,spool=null,spoolGain=null,lastThrottle=0,lastPop=0;
 function initAudio(){
   if(!audioOn)return;
   try{
@@ -452,6 +453,9 @@ function initAudio(){
       sub.connect(subGain);subGain.connect(ac.destination);sub.start();
       harmonic=ac.createOscillator();harmonic.type='triangle';harmonicGain=ac.createGain();harmonicGain.gain.value=0;
       harmonic.connect(harmonicGain);harmonicGain.connect(ac.destination);harmonic.start();
+      spool=ac.createOscillator();spool.type='sine';
+      spoolGain=ac.createGain();spoolGain.gain.value=0;
+      spool.connect(spoolGain);spoolGain.connect(ac.destination);spool.start();
       let buffer=ac.createBuffer(1,ac.sampleRate*2,ac.sampleRate),data=buffer.getChannelData(0);
       for(let i=0;i<data.length;i++)data[i]=Math.random()*2-1;
       wind=ac.createBufferSource();wind.buffer=buffer;wind.loop=true;
@@ -462,24 +466,40 @@ function initAudio(){
   }catch(e){}
 }
 let lastVoice='';
+function exhaustPop(t,amount){
+  if(!exhaustBuffer)return;
+  let pop=ac.createBufferSource(),band=ac.createBiquadFilter(),gain=ac.createGain();
+  pop.buffer=exhaustBuffer;band.type='bandpass';band.frequency.value=110+Math.random()*140;band.Q.value=1.4;
+  gain.gain.setValueAtTime(amount,t);gain.gain.exponentialRampToValueAtTime(.001,t+.08);
+  pop.connect(band);band.connect(gain);gain.connect(ac.destination);
+  pop.onended=()=>{pop.disconnect();band.disconnect();gain.disconnect()};
+  pop.start(t,Math.random());pop.stop(t+.09);
+}
 function engineSound(speed,model=selected){
   if(!ac)return;
-  let t=ac.currentTime,active=audioOn&&session!==null;
-  let cuts=[0,7,13,20,27,35],gear=0;
+  let t=ac.currentTime,previewing=performance.now()<previewUntil;
+  let active=audioOn&&(session!==null||previewing);
+  let previewThrottle=0;
+  if(previewing&&session===null){
+    let elapsed=(performance.now()-previewStarted)/1000;
+    speed=elapsed<3?Math.min(34,elapsed*11.5):Math.max(0,34-(elapsed-3)*36);
+    previewThrottle=elapsed<3?1:0;
+  }
+  let cuts=model==='inferno'?[0,6,12,19,27,35]:model==='vega'?[0,8,15,22,29,37]:[0,7,13,20,27,35],gear=0;
   while(gear<4&&speed>=cuts[gear+1])gear++;
   let fraction=(speed-cuts[gear])/(cuts[gear+1]-cuts[gear]);
-  let rpm=950+Math.max(0,Math.min(1,fraction))*6650;
-  let throttle=keys.has('w')||keys.has('arrowup')||touchKeys.has('gas')?1:0;
+  let targetRpm=950+Math.max(0,Math.min(1,fraction))*(model==='vega'?7350:6650);
+  rpmSmooth+=(targetRpm-rpmSmooth)*.13;
+  let rpm=rpmSmooth;
+  let throttle=previewThrottle||keys.has('w')||keys.has('arrowup')||touchKeys.has('gas')?1:0;
   load+=(throttle-load)*.09;
   if(active&&gear!==engineGear&&t-lastShift>.12){
     lastShift=t;
-    if(exhaustBuffer){
-      let pop=ac.createBufferSource(),band=ac.createBiquadFilter(),gain=ac.createGain();
-      pop.buffer=exhaustBuffer;band.type='bandpass';band.frequency.value=175;band.Q.value=1.1;
-      gain.gain.setValueAtTime(.045,t);gain.gain.exponentialRampToValueAtTime(.001,t+.085);
-      pop.connect(band);band.connect(gain);gain.connect(ac.destination);pop.start(t);pop.stop(t+.09);
-    }
+    if(throttle&&gear>engineGear)exhaustPop(t,.045);
   }
+  if(active&&lastThrottle&&!throttle&&rpm>3800){exhaustPop(t,.065);lastPop=t}
+  if(active&&!throttle&&rpm>3500&&t-lastPop>.22&&Math.random()<.12){exhaustPop(t,.024);lastPop=t}
+  lastThrottle=throttle;
   engineGear=gear;
   const cylinders=model==='vega'?12:model==='inferno'?8:6;
   if(lastVoice!==model){
@@ -495,8 +515,15 @@ function engineSound(speed,model=selected){
   engineGain.gain.setTargetAtTime(active?.018+load*.045+speed*.0004:0,t,.1);
   subGain.gain.setTargetAtTime(active?.016+load*.017:0,t,.1);
   harmonicGain.gain.setTargetAtTime(active?.003+load*.009:0,t,.1);
+  spool.frequency.setTargetAtTime(400+rpm*.25,t,.12);
+  spoolGain.gain.setTargetAtTime(active&&model==='inferno'?load*rpm*.0000018:0,t,.16);
   windGain.gain.setTargetAtTime(active?speed*.0018:0,t,.15);
 }
+$('revPreview').onclick=()=>{
+  audioOn=true;$('audio').innerHTML='◖)) <span>Sound on</span>';
+  $('audio').setAttribute('aria-label','Mute sound');
+  initAudio();previewStarted=performance.now();previewUntil=previewStarted+4200;
+};
 $('audio').onclick=()=>{
   audioOn=!audioOn;$('audio').innerHTML=audioOn?'◖)) <span>Sound on</span>':'◖ <span>Sound off</span>';
   $('audio').setAttribute('aria-label',audioOn?'Mute sound':'Enable sound');if(audioOn)initAudio();
